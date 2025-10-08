@@ -22,22 +22,18 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-50 w-full bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-border">
       <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-        <Link href="/">
-          <a className="flex items-center gap-2 hover-elevate active-elevate-2 rounded-md px-3 py-2 -ml-3" data-testid="link-home">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-              <span className="text-primary-foreground font-bold text-lg">🏃</span>
-            </div>
-            <span className="text-2xl font-bold text-foreground">캠퍼스러너</span>
-          </a>
+        <Link href="/" className="flex items-center gap-2 hover-elevate active-elevate-2 rounded-md px-3 py-2 -ml-3" data-testid="link-home">
+          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+            <span className="text-primary-foreground font-bold text-lg">🏃</span>
+          </div>
+          <span className="text-2xl font-bold text-foreground">캠퍼스러너</span>
         </Link>
         
         <div className="flex items-center gap-2">
-          <Link href="/admin">
-            <a data-testid="link-admin">
-              <Button variant="ghost" size="icon" className="gap-2" data-testid="button-admin">
-                <Lock className="w-4 h-4" />
-              </Button>
-            </a>
+          <Link href="/admin" data-testid="link-admin">
+            <Button variant="ghost" size="icon" className="gap-2" data-testid="button-admin">
+              <Lock className="w-4 h-4" />
+            </Button>
           </Link>
           <Button 
             variant="ghost" 

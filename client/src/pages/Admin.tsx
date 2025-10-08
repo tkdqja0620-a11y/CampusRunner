@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -13,51 +14,61 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-// todo: remove mock functionality
-const mockAdminRuns = [
-  {
-    id: 1,
-    date: "2024-10-15",
-    time: "18:00",
-    location: "중앙도서관 앞",
-    participants: "2/5",
-    status: "모집중",
-    organizer: "홍길동 (컴퓨터공학과)",
-  },
-  {
-    id: 2,
-    date: "2024-10-16",
-    time: "07:00",
-    location: "운동장 정문",
-    participants: "3/4",
-    status: "모집중",
-    organizer: "김영희 (경영학과)",
-  },
-  {
-    id: 3,
-    date: "2024-10-14",
-    time: "19:00",
-    location: "학생회관",
-    participants: "5/5",
-    status: "취소됨",
-    organizer: "이철수 (전자공학과)",
-  },
-];
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { RunningSession, Advertisement } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Admin() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [runs, setRuns] = useState(mockAdminRuns);
+  const { toast } = useToast();
+
+  const { data: runs = [], isLoading: runsLoading } = useQuery<RunningSession[]>({
+    queryKey: ["/api/runnings/all"],
+    enabled: isLoggedIn,
+  });
+
+  const { data: ads = [], isLoading: adsLoading } = useQuery<Advertisement[]>({
+    queryKey: ["/api/ads"],
+    enabled: isLoggedIn,
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: async (id: number) => {
+      return apiRequest(`/api/runnings/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "취소됨" }),
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/runnings/all"] });
+      toast({
+        title: "모임 취소 완료",
+        description: "러닝 모임이 취소되었습니다.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "오류 발생",
+        description: "모임 취소에 실패했습니다.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (username === "admin" && password === "123456") {
       setIsLoggedIn(true);
-      console.log('Admin logged in');
     } else {
-      alert("아이디 또는 비밀번호가 올바르지 않습니다");
+      toast({
+        title: "로그인 실패",
+        description: "아이디 또는 비밀번호가 올바르지 않습니다.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -68,10 +79,15 @@ export default function Admin() {
   };
 
   const handleCancel = (id: number) => {
-    setRuns(runs.map(run => 
-      run.id === id ? { ...run, status: "취소됨" } : run
-    ));
-    console.log('Run cancelled:', id);
+    cancelMutation.mutate(id);
+  };
+
+  const formatDateTime = (date: string | Date) => {
+    const d = new Date(date);
+    return {
+      date: d.toLocaleDateString('ko-KR'),
+      time: d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
+    };
   };
 
   if (!isLoggedIn) {
@@ -121,62 +137,128 @@ export default function Admin() {
       <div className="container mx-auto py-8 px-4">
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-bold" data-testid="text-dashboard-title">
-            러닝 관리
+            관리자 대시보드
           </h1>
           <Button variant="outline" onClick={handleLogout} data-testid="button-logout">
             로그아웃
           </Button>
         </div>
 
-        <Card>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>날짜</TableHead>
-                  <TableHead>시간</TableHead>
-                  <TableHead>장소</TableHead>
-                  <TableHead>인원</TableHead>
-                  <TableHead>상태</TableHead>
-                  <TableHead>개설자</TableHead>
-                  <TableHead>액션</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id} data-testid={`row-run-${run.id}`}>
-                    <TableCell data-testid={`cell-date-${run.id}`}>{run.date}</TableCell>
-                    <TableCell data-testid={`cell-time-${run.id}`}>{run.time}</TableCell>
-                    <TableCell data-testid={`cell-location-${run.id}`}>{run.location}</TableCell>
-                    <TableCell data-testid={`cell-participants-${run.id}`}>{run.participants}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={run.status === "모집중" ? "default" : "secondary"}
-                        data-testid={`badge-status-${run.id}`}
-                      >
-                        {run.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell data-testid={`cell-organizer-${run.id}`}>{run.organizer}</TableCell>
-                    <TableCell>
-                      {run.status === "모집중" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleCancel(run.id)}
-                          className="text-destructive hover:text-destructive"
-                          data-testid={`button-cancel-${run.id}`}
-                        >
-                          모임 취소
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </Card>
+        <Tabs defaultValue="runs" className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="runs" data-testid="tab-runs">러닝 관리</TabsTrigger>
+            <TabsTrigger value="ads" data-testid="tab-ads">광고 신청</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="runs">
+            <Card>
+              <div className="p-6">
+                <h2 className="text-xl font-semibold mb-4">러닝 목록</h2>
+                {runsLoading ? (
+                  <p className="text-center py-8 text-muted-foreground">로딩 중...</p>
+                ) : runs.length === 0 ? (
+                  <p className="text-center py-8 text-muted-foreground">등록된 러닝이 없습니다.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>날짜</TableHead>
+                          <TableHead>시간</TableHead>
+                          <TableHead>장소</TableHead>
+                          <TableHead>인원</TableHead>
+                          <TableHead>상태</TableHead>
+                          <TableHead>개설자</TableHead>
+                          <TableHead>액션</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {runs.map((run) => {
+                          const { date, time } = formatDateTime(run.runningDateTime);
+                          return (
+                            <TableRow key={run.id} data-testid={`row-run-${run.id}`}>
+                              <TableCell data-testid={`cell-date-${run.id}`}>{date}</TableCell>
+                              <TableCell data-testid={`cell-time-${run.id}`}>{time}</TableCell>
+                              <TableCell data-testid={`cell-location-${run.id}`}>{run.location}</TableCell>
+                              <TableCell data-testid={`cell-participants-${run.id}`}>
+                                {run.currentParticipants}/{run.maxParticipants}
+                              </TableCell>
+                              <TableCell>
+                                <Badge
+                                  variant={run.status === "모집중" ? "default" : "secondary"}
+                                  data-testid={`badge-status-${run.id}`}
+                                >
+                                  {run.status}
+                                </Badge>
+                              </TableCell>
+                              <TableCell data-testid={`cell-organizer-${run.id}`}>
+                                {run.name} ({run.department})
+                              </TableCell>
+                              <TableCell>
+                                {run.status === "모집중" && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleCancel(run.id)}
+                                    disabled={cancelMutation.isPending}
+                                    className="text-destructive hover:text-destructive"
+                                    data-testid={`button-cancel-${run.id}`}
+                                  >
+                                    모임 취소
+                                  </Button>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="ads">
+            <Card>
+              <div className="p-6">
+                <h2 className="text-xl font-semibold mb-4">광고 신청 목록</h2>
+                {adsLoading ? (
+                  <p className="text-center py-8 text-muted-foreground">로딩 중...</p>
+                ) : ads.length === 0 ? (
+                  <p className="text-center py-8 text-muted-foreground">광고 신청이 없습니다.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>기업명</TableHead>
+                          <TableHead>대표자명</TableHead>
+                          <TableHead>전화번호</TableHead>
+                          <TableHead>이메일</TableHead>
+                          <TableHead>신청일</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {ads.map((ad) => (
+                          <TableRow key={ad.id} data-testid={`row-ad-${ad.id}`}>
+                            <TableCell data-testid={`cell-company-${ad.id}`}>{ad.companyName}</TableCell>
+                            <TableCell data-testid={`cell-rep-${ad.id}`}>{ad.representativeName}</TableCell>
+                            <TableCell data-testid={`cell-phone-${ad.id}`}>{ad.phone}</TableCell>
+                            <TableCell data-testid={`cell-email-${ad.id}`}>{ad.email}</TableCell>
+                            <TableCell data-testid={`cell-created-${ad.id}`}>
+                              {new Date(ad.createdAt).toLocaleDateString('ko-KR')}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

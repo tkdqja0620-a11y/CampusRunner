@@ -4,53 +4,89 @@ import Hero from "@/components/Hero";
 import RunningCard from "@/components/RunningCard";
 import RunningForm from "@/components/RunningForm";
 import JoinDialog from "@/components/JoinDialog";
-
-// todo: remove mock functionality
-const mockRuns = [
-  {
-    id: 1,
-    location: "중앙도서관 앞",
-    runningTime: "2024-10-15 18:00",
-    currentParticipants: 2,
-    maxParticipants: 5,
-    distance: "5km",
-    duration: "30분",
-    status: "모집중",
-    chatLink: "https://open.kakao.com/example1"
-  },
-  {
-    id: 2,
-    location: "운동장 정문",
-    runningTime: "2024-10-16 07:00",
-    currentParticipants: 3,
-    maxParticipants: 4,
-    distance: "3km",
-    duration: "20분",
-    status: "모집중",
-    chatLink: "https://open.kakao.com/example2"
-  },
-  {
-    id: 3,
-    location: "학생회관 앞",
-    runningTime: "2024-10-17 19:00",
-    currentParticipants: 1,
-    maxParticipants: 6,
-    distance: "7km",
-    duration: "40분",
-    status: "모집중",
-    chatLink: "https://open.kakao.com/example3"
-  }
-];
+import AdvertisementForm from "@/components/AdvertisementForm";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import type { RunningSession } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
   const [joinDialogOpen, setJoinDialogOpen] = useState(false);
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
   const runsRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const { data: runs = [], isLoading } = useQuery<RunningSession[]>({
+    queryKey: ["/api/runnings"],
+  });
+
+  const createRunMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest("POST", "/api/runnings", {
+        ...data,
+        runningDateTime: new Date(`${data.runningDate}T${data.runningTime}`).toISOString(),
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/runnings"] });
+      toast({
+        title: "러닝 개설 완료",
+        description: "새로운 러닝이 성공적으로 개설되었습니다.",
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    onError: () => {
+      toast({
+        title: "오류 발생",
+        description: "러닝 개설에 실패했습니다. 다시 시도해주세요.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const joinRunMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("POST", `/api/runnings/${id}/join`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/runnings"] });
+      setJoinDialogOpen(true);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "참여 실패",
+        description: error.message || "러닝 참여에 실패했습니다.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createAdMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest("POST", "/api/ads", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "광고 신청 완료",
+        description: "광고 신청이 접수되었습니다. 담당자가 연락드리겠습니다.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "오류 발생",
+        description: "광고 신청에 실패했습니다. 다시 시도해주세요.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleJoinClick = (id: number) => {
     setSelectedRun(id);
-    setJoinDialogOpen(true);
+    joinRunMutation.mutate(id);
   };
 
   const handleCreateClick = () => {
@@ -62,10 +98,25 @@ export default function Home() {
   };
 
   const handleFormSubmit = (data: any) => {
-    console.log('Form submitted:', data);
+    createRunMutation.mutate(data);
   };
 
-  const selectedRunData = mockRuns.find(run => run.id === selectedRun);
+  const handleAdSubmit = (data: any) => {
+    createAdMutation.mutate(data);
+  };
+
+  const selectedRunData = runs.find(run => run.id === selectedRun);
+
+  const formatDateTime = (date: string | Date) => {
+    const d = new Date(date);
+    return d.toLocaleString('ko-KR', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -87,12 +138,21 @@ export default function Home() {
             </p>
           </div>
           
-          {mockRuns.length > 0 ? (
+          {isLoading ? (
+            <p className="text-center py-12 text-muted-foreground">로딩 중...</p>
+          ) : runs.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {mockRuns.map((run) => (
+              {runs.map((run) => (
                 <RunningCard
                   key={run.id}
-                  {...run}
+                  id={run.id}
+                  location={run.location}
+                  runningTime={formatDateTime(run.runningDateTime)}
+                  currentParticipants={run.currentParticipants}
+                  maxParticipants={run.maxParticipants}
+                  distance={run.distance}
+                  duration={run.duration}
+                  status={run.status}
                   onJoinClick={handleJoinClick}
                 />
               ))}
@@ -108,8 +168,16 @@ export default function Home() {
       </section>
       
       <div ref={formRef}>
-        <RunningForm onSubmit={handleFormSubmit} />
+        <RunningForm 
+          onSubmit={handleFormSubmit} 
+          isSubmitting={createRunMutation.isPending}
+        />
       </div>
+      
+      <AdvertisementForm 
+        onSubmit={handleAdSubmit}
+        isSubmitting={createAdMutation.isPending}
+      />
       
       <JoinDialog
         open={joinDialogOpen}

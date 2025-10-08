@@ -37,11 +37,7 @@ export default function Admin() {
 
   const cancelMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest(`/api/runnings/${id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "취소됨" }),
-        headers: { "Content-Type": "application/json" },
-      });
+      return apiRequest("PATCH", `/api/runnings/${id}/status`, { status: "취소됨" });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/runnings/all"] });
